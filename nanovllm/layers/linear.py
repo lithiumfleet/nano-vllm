@@ -3,6 +3,8 @@ from torch import nn
 import torch.nn.functional as F
 import torch.distributed as dist
 
+from nanovllm.config import use_quant_config
+
 
 def divide(numerator, denominator):
     assert numerator % denominator == 0
@@ -22,10 +24,16 @@ class LinearBase(nn.Module):
         self.tp_dim = tp_dim
         self.tp_rank = dist.get_rank()
         self.tp_size = dist.get_world_size()
-        self.weight = nn.Parameter(torch.empty(output_size, input_size))
+        self.register_buffer(
+            "weight_scale",
+            torch.tensor(1.0),
+            persistent=True,
+        )
+        dtype = torch.int8 if use_quant_config().quant_type == "int8" else None
+        self.weight = nn.Parameter(torch.empty(output_size, input_size, dtype=dtype), requires_grad=False)
         self.weight.weight_loader = self.weight_loader
         if bias:
-            self.bias = nn.Parameter(torch.empty(output_size))
+            self.bias = nn.Parameter(torch.empty(output_size, dtype=dtype), requires_grad=False)
             self.bias.weight_loader = self.weight_loader
         else:
             self.register_parameter("bias", None)
@@ -48,7 +56,15 @@ class ReplicatedLinear(LinearBase):
         param.data.copy_(loaded_weight)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.linear(x, self.weight, self.bias)
+        if use_quant_config().quant_type == "int8":
+            scale = self.weight.weight_scale
+            weight = (self.weight.float() * scale).to(x.dtype)
+            bias = None
+            if self.bias is not None:
+                bias = self.bias.to(x.dtype)
+            return F.linear(x, weight, bias)
+        else:
+            return F.linear(x, self.weight, self.bias)
 
 
 class ColumnParallelLinear(LinearBase):
@@ -70,7 +86,15 @@ class ColumnParallelLinear(LinearBase):
         param_data.copy_(loaded_weight)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.linear(x, self.weight, self.bias)
+        if use_quant_config().quant_type == "int8":
+            scale = self.weight.weight_scale
+            weight = (self.weight.float() * scale).to(x.dtype)
+            bias = None
+            if self.bias is not None:
+                bias = self.bias.to(x.dtype)
+            return F.linear(x, weight, bias)
+        else:
+            return F.linear(x, self.weight, self.bias)
 
 
 class MergedColumnParallelLinear(ColumnParallelLinear):
@@ -150,7 +174,15 @@ class RowParallelLinear(LinearBase):
         param_data.copy_(loaded_weight)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        y = F.linear(x, self.weight, self.bias if self.tp_rank == 0 else None)
+        if use_quant_config().quant_type == "int8":
+            scale = self.weight.weight_scale
+            weight = (self.weight.float() * scale).to(x.dtype)
+            bias = None
+            if self.bias is not None:
+                bias = self.bias.to(x.dtype)
+            y = F.linear(x, weight, bias if self.tp_rank == 0 else None)
+        else:
+            y = F.linear(x, self.weight, self.bias if self.tp_rank == 0 else None)
         if self.tp_size > 1:
             dist.all_reduce(y)
         return y
