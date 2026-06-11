@@ -31,7 +31,7 @@ class LLMEngine:
         self.model_runner = ModelRunner(config, 0, self.events)
         self.tokenizer = AutoTokenizer.from_pretrained(config.model, use_fast=True)
         config.eos = self.tokenizer.eos_token_id
-        self.scheduler = Scheduler(config)
+        self.scheduler = Scheduler(self.model_runner.copy_kv_cache, config)
         atexit.register(self.exit)
 
     def exit(self):
@@ -51,7 +51,7 @@ class LLMEngine:
         num_tokens = sum(seq.num_scheduled_tokens for seq in seqs) if is_prefill else -len(seqs)
         token_ids = self.model_runner.call("run", seqs, is_prefill)
         self.scheduler.postprocess(seqs, token_ids, is_prefill)
-        outputs = [(seq.seq_id, seq.completion_token_ids) for seq in seqs if seq.is_finished]
+        outputs = [(seq.seq_id, seq.completion_token_ids, seq.forked_from) for seq in seqs if seq.is_finished]
         return outputs, num_tokens
 
     def is_finished(self):
@@ -81,10 +81,17 @@ class LLMEngine:
                 "Prefill": f"{int(prefill_throughput)}tok/s",
                 "Decode": f"{int(decode_throughput)}tok/s",
             })
-            for seq_id, token_ids in output:
-                outputs[seq_id] = token_ids
+            for seq_id, token_ids, forked_from in output:
+                if forked_from != -1:
+                    if not forked_from in outputs.keys():
+                        outputs[forked_from] = [token_ids]
+                    else:
+                        outputs[forked_from].append(token_ids)
+                else:
+                    outputs[seq_id] = [token_ids]
                 pbar.update(1)
         pbar.close()
         outputs = [outputs[seq_id] for seq_id in sorted(outputs.keys())]
-        outputs = [{"text": self.tokenizer.decode(token_ids), "token_ids": token_ids} for token_ids in outputs]
+
+        outputs = [[self.tokenizer.decode(token_ids) for token_ids in output] for output in outputs]
         return outputs

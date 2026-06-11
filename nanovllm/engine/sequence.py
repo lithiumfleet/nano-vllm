@@ -1,4 +1,4 @@
-from copy import copy
+from copy import copy, deepcopy
 from enum import Enum, auto
 from itertools import count
 
@@ -29,6 +29,8 @@ class Sequence:
         self.temperature = sampling_params.temperature
         self.max_tokens = sampling_params.max_tokens
         self.ignore_eos = sampling_params.ignore_eos
+        self.parallel_sampling = sampling_params.parallel_sampling
+        self.forked_from = -1
 
     def __len__(self):
         return self.num_tokens
@@ -81,3 +83,15 @@ class Sequence:
         else:
             self.token_ids = []
             self.last_token = last_state
+
+    def __deepcopy__(self, memo):
+        cls = self.__class__
+        result = cls.__new__(cls)
+        memo[id(self)] = result
+
+        for k, v in self.__dict__.items():
+            setattr(result, k, deepcopy(v, memo))
+        
+        result.seq_id = next(Sequence.counter) 
+
+        return result

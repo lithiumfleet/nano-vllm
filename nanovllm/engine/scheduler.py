@@ -7,12 +7,12 @@ from nanovllm.engine.block_manager import BlockManager
 
 class Scheduler:
 
-    def __init__(self, config: Config):
+    def __init__(self, copy_kv_cache, config: Config):
         self.max_num_seqs = config.max_num_seqs
         self.max_num_batched_tokens = config.max_num_batched_tokens
         self.eos = config.eos
         self.block_size = config.kvcache_block_size
-        self.block_manager = BlockManager(config.num_kvcache_blocks, config.kvcache_block_size)
+        self.block_manager = BlockManager(copy_kv_cache, config.num_kvcache_blocks, config.kvcache_block_size)
         self.waiting: deque[Sequence] = deque()
         self.running: deque[Sequence] = deque()
 
@@ -57,6 +57,12 @@ class Scheduler:
         # decode
         while self.running and len(scheduled_seqs) < self.max_num_seqs:
             seq = self.running.popleft()
+
+            while seq.parallel_sampling > 1:
+                new_seq = self.block_manager.fork_seq(seq)
+                self.waiting.append(new_seq)
+                seq.parallel_sampling -= 1
+
             while not self.block_manager.can_append(seq):
                 if self.running:
                     self.preempt(self.running.pop())

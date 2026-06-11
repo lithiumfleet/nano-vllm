@@ -1,8 +1,9 @@
 from collections import deque
 import xxhash
 import numpy as np
+from copy import deepcopy
 
-from nanovllm.engine.sequence import Sequence
+from nanovllm.engine.sequence import Sequence, SequenceStatus
 
 
 class Block:
@@ -25,12 +26,13 @@ class Block:
 
 class BlockManager:
 
-    def __init__(self, num_blocks: int, block_size: int):
+    def __init__(self, copy_kv_cache, num_blocks: int, block_size: int):
         self.block_size = block_size
         self.blocks: list[Block] = [Block(i) for i in range(num_blocks)]
         self.hash_to_block_id: dict[int, int] = dict()
         self.free_block_ids: deque[int] = deque(range(num_blocks))
         self.used_block_ids: set[int] = set()
+        self.copy_kv_cache = copy_kv_cache
 
     @classmethod
     def compute_hash(cls, token_ids: list[int], prefix: int = -1):
@@ -106,6 +108,32 @@ class BlockManager:
     def may_append(self, seq: Sequence):
         if len(seq) % self.block_size == 1:
             seq.block_table.append(self._allocate_block())
+
+    def fork_seq(self, seq: Sequence) -> Sequence:
+        assert seq.parallel_sampling > 1
+
+        new_seq = deepcopy(seq)
+        new_seq.parallel_sampling = 1
+        new_seq.forked_from = seq.seq_id
+        new_seq.status = SequenceStatus.WAITING
+        new_seq.is_prefill = True
+        new_seq.num_scheduled_tokens = 0
+
+        for block_id in seq.block_table[:-1]:
+            self.blocks[block_id].ref_count += 1
+
+        # last block
+        last_block_id = seq.block_table[-1]
+
+        if len(seq) % self.block_size == 0:
+            self.blocks[last_block_id].ref_count += 1
+        else:
+            new_block_id = self._allocate_block()
+            self.blocks[new_block_id] = deepcopy(self.blocks[last_block_id])
+            new_seq.block_table[-1] = new_block_id
+            self.copy_kv_cache(last_block_id, new_block_id)
+
+        return new_seq
 
     def hash_blocks(self, seq: Sequence):
         start = seq.num_cached_tokens // self.block_size
