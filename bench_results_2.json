@@ -1,0 +1,42 @@
+{
+  "model_name": "Qwen3-0.6B",
+  "bench": "Total: 133966tok, Time: 33.82s, Throughput: 3961.05tok/s",
+  "result": [
+    {
+      "status": "success",
+      "time_s": 22.37145636510104,
+      "peak_alloc_gb": 27.982807636260986,
+      "peak_reserved_gb": 28.4921875,
+      "throughput_tok_s": 810.7205764347691,
+      "parallel_sampling": 1,
+      "quant_type": "int8"
+    },
+    {
+      "status": "success",
+      "time_s": 30.46931820223108,
+      "peak_alloc_gb": 27.80207920074463,
+      "peak_reserved_gb": 28.03125,
+      "throughput_tok_s": 1136.1921448398234,
+      "parallel_sampling": 2,
+      "quant_type": "int8"
+    },
+    {
+      "status": "success",
+      "time_s": 54.35310263605788,
+      "peak_alloc_gb": 27.982781410217285,
+      "peak_reserved_gb": 28.37890625,
+      "throughput_tok_s": 1407.5921389857367,
+      "parallel_sampling": 4,
+      "quant_type": "int8"
+    },
+    {
+      "status": "success",
+      "time_s": 114.20405902108178,
+      "peak_alloc_gb": 27.982487678527832,
+      "peak_reserved_gb": 28.62109375,
+      "throughput_tok_s": 1457.6802385742656,
+      "parallel_sampling": 8,
+      "quant_type": "int8"
+    }
+  ]
+}

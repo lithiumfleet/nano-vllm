@@ -1,0 +1,43 @@
+{
+  "model_name": "Qwen3-8B",
+  "bench": "Total: 133966tok, Time: 507.33s, Throughput: 264.06tok/s",
+  "result": [
+    {
+      "status": "success",
+      "time_s": 258.0637290230952,
+      "peak_alloc_gb": 27.91516351699829,
+      "peak_reserved_gb": 30.40234375,
+      "throughput_tok_s": 94.91841450453441,
+      "parallel_sampling": 1,
+      "quant_type": "int8"
+    },
+    {
+      "status": "success",
+      "time_s": 392.37395063601434,
+      "peak_alloc_gb": 27.861451148986816,
+      "peak_reserved_gb": 30.666015625,
+      "throughput_tok_s": 101.39307141952862,
+      "parallel_sampling": 2,
+      "quant_type": "int8"
+    },
+    {
+      "status": "success",
+      "time_s": 705.6951007689349,
+      "peak_alloc_gb": 27.908570766448975,
+      "peak_reserved_gb": 30.650390625,
+      "throughput_tok_s": 123.63554728512683,
+      "parallel_sampling": 4,
+      "quant_type": "int8"
+    },
+    {
+      "status": "OOM",
+      "error": "pop from an empty deque",
+      "time_s": 4.7576635661534965,
+      "peak_alloc_gb": -1,
+      "peak_reserved_gb": -1,
+      "throughput_tok_s": -1,
+      "parallel_sampling": 8,
+      "quant_type": "int8"
+    }
+  ]
+}
